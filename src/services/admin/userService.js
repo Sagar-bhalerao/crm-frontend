@@ -1,5 +1,5 @@
 import { request, requestList } from "./client";
-
+export const getOptions = () => request("/users/options");
 export const listUsers = (query = {}) => requestList("/users", { query });
 export const listSalePocsByLocation = (locationId) => request(`/users/sale-pocs/${locationId}`);
 

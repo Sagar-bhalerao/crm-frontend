@@ -21,10 +21,10 @@ function validate(form, isEdit) {
   return errors;
 }
 
-export default function UserFormDialog({ open, user, roles = [], brands = [], onClose, onSaved }) {
+export default function UserFormDialog({ open, user, roles = [], brands = [], locations = [], onClose, onSaved }) {
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
-  const [locations, setLocations] = useState(null);
+  
   const [run, busy] = useAction();
   const isEdit = Boolean(user);
 
@@ -49,14 +49,14 @@ export default function UserFormDialog({ open, user, roles = [], brands = [], on
   }, [open, user, brands]);
 
   // All locations once; the list below shows only those of the ticked brands
-  useEffect(() => {
-    if (!open) return;
-    setLocations(null);
-    locationService
-      .listLocations({ pageSize: 100, sort: "name:asc" })
-      .then((res) => setLocations(res.items))
-      .catch(() => setLocations([]));
-  }, [open]);
+  // useEffect(() => {
+  //   if (!open) return;
+  //   setLocations(null);
+  //   locationService
+  //     .listLocations({ pageSize: 100, sort: "name:asc" })
+  //     .then((res) => setLocations(res.items))
+  //     .catch(() => setLocations([]));
+  // }, [open]);
 
   const set = (key) => (e) => {
     const value = e.target.value;
