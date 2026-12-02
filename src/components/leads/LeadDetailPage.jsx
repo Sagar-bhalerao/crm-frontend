@@ -528,14 +528,14 @@ function AssignDialog({ open, lead, onClose, onSaved }) {
       }
     >
       <form id="assign-form" onSubmit={submit} noValidate>
-        <Field label="Sales POC" hint={users.length === 0 ? "Nobody covers this location yet." : undefined}>
+        <Field label="Sales POC" hint={users?.length === 0 ? "Nobody covers this location yet." : undefined}>
           {(p) => (
             <Select
               {...p}
               value={assignedTo}
               onChange={(e) => setAssignedTo(e.target.value)}
               placeholder="Choose a person"
-              options={users.map((u) => ({ value: String(u.id), label: `${u.name} (${u.roleName})` }))}
+              options={users?.map((u) => ({ value: String(u.id), label: `${u.name} (${u.roleName})` }))}
             />
           )}
         </Field>
