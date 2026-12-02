@@ -6,7 +6,7 @@ import { P } from "@/config/permissions";
 import { useAuth } from "@/context/AuthContext";
 import { useAction } from "@/hooks/useAction";
 import { formatDate, formatPhone } from "@/lib/format";
-import { brandService, roleService, userService } from "@/services/admin";
+import {userService } from "@/services/admin";
 import {
   Avatar, Button, ConfirmDialog, DataTable, DropdownMenu, EmptyState, ErrorState,
   Field, Input, Modal, PageHeader, Pagination, Skeleton, StatusBadge,
@@ -25,8 +25,9 @@ const SORT_OPTIONS = [
 export default function UsersView() {
   const { can } = useAuth();
   const list = useAdminList(userService.listUsers, { sort: "first_name:asc", roleId: "" });
-  const [roles, setRoles] = useState([]);
-  const [brands, setBrands] = useState([]);
+   // Only what the signed-in person may hand out: a Sales Head never sees Admin roles
+  const [options, setOptions] = useState({ roles: [], brands: [], locations: [] });
+  const { roles, brands, locations } = options;
   const [form, setForm] = useState(null);       // { user } to edit, { user: null } to add
   const [toggling, setToggling] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -39,10 +40,7 @@ export default function UsersView() {
 
   // Roles and brands fill the filter dropdowns and the form.
   useEffect(() => {
-    roleService.listRoles().then(setRoles).catch(() => setRoles([]));
-    brandService.listBrands({ pageSize: 100, sort: "name:asc" })
-      .then((r) => setBrands(r.items))
-      .catch(() => setBrands([]));
+    userService.getOptions().then(setOptions).catch(() => {});
   }, []);
 
   const confirmToggle = async () => {
@@ -218,8 +216,9 @@ export default function UsersView() {
       <UserFormDialog
         open={Boolean(form)}
         user={form?.user}
-        roles={roles.filter((r) => Number(r.status) === 1)}
-        brands={brands.filter((b) => Number(b.status) === 1)}
+        roles={roles}
+        brands={brands}
+        locations={locations}
         onClose={() => setForm(null)}
         onSaved={list.reload}
       />
