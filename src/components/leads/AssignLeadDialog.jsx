@@ -15,7 +15,7 @@ export default function AssignLeadDialog({ open, lead, onClose, onSaved }) {
     setAssignedTo(lead.assignedTo ? String(lead.assignedTo) : "");
     // Only people who cover this location
     userService
-      .listUsers({ locationId: lead.locationId, status: 1, pageSize: 100 })
+      .listSalePocsByLocation(lead.locationId)
       .then((r) => setUsers(r.items))
       .catch(() => setUsers([]));
   }, [open, lead]);
