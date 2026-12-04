@@ -190,6 +190,7 @@ export default function LeadDetailPage({ id }) {
                 <p className="section-title mb-2">Event</p>
                 <dl className="dl mb-5">
                   <div><dt>Lead type</dt><dd>{typeLabel(lead.leadType)}</dd></div>
+                  <div><dt>Customer City</dt><dd>{lead.city}</dd></div>
                   <div><dt>Location</dt><dd>{lead.locationName}</dd></div>
                   <div><dt>Event date</dt><dd>{lead.eventDate ? formatDate(lead.eventDate) : "Not set"}</dd></div>
                   <div><dt>Preferred time</dt><dd>{slotLabel(lead.eventTimeSlot)}</dd></div>
