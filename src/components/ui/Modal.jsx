@@ -5,7 +5,10 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cx } from "@/lib/utils";
 
-const SIZES = { sm: "sm:max-w-md", md: "sm:max-w-lg", lg: "sm:max-w-2xl", xl: "sm:max-w-4xl" };
+const SIZES = {
+  sm: "sm:max-w-md", md: "sm:max-w-lg", lg: "sm:max-w-2xl", xl: "sm:max-w-4xl",
+  full: "sm:max-w-[min(1400px,calc(100vw-48px))]",
+};
 
 /**
  * Dialog. On mobile it opens as a bottom sheet.

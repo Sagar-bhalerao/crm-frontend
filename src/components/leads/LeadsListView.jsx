@@ -16,7 +16,7 @@ import { useAdminList } from "@/components/admin/useAdminList";
 import ListToolbar from "@/components/admin/ListToolbar";
 import LeadFormDialog from "./LeadFormDialog";
 import AssignLeadDialog from "./AssignLeadDialog";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter, usePathname } from "next/navigation";
 
 /** Colour per stage, so the pipeline reads at a glance. */
 const STATUS_TONE = {
@@ -39,15 +39,39 @@ const SORT_OPTIONS = [
 export default function LeadsListView() {
   const { can } = useAuth();
   const params = useSearchParams();
-  // Dashboard links arrive with filters in the URL, e.g. /leads?status=new
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const DEFAULT_SORT = "created_date:desc";
+
+  // Everything about the list comes from the URL, so Back returns to the same page and filters
   const list = useAdminList(leadService.listLeads, {
-    sort: "created_date:desc",
+    sort: params.get("sort") || DEFAULT_SORT,
     status: params.get("status") || "",
     leadType: params.get("leadType") || "",
     locationId: params.get("locationId") || "",
     assigned: params.get("assigned") || "",
+    search: params.get("search") || "",
+    page: Number(params.get("page")) || 1,
   });
-  const [options, setOptions] = useState({ statuses: [], types: [] });
+
+  // …and every change goes back into the URL, replacing the history entry so
+  // paging through the list doesn't fill up the Back button
+  useEffect(() => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(list.query)) {
+      if (value === "" || value == null || key === "pageSize") continue;
+      if (key === "page" && Number(value) === 1) continue;
+      if (key === "sort" && value === DEFAULT_SORT) continue;
+      qs.set(key, value);
+    }
+    const next = qs.toString();
+    if (next !== window.location.search.replace(/^\?/, "")) {
+      router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.query]);
+  const [options, setOptions] = useState({ statuses: [], types: [], leadTypes: [] });
   const [locations, setLocations] = useState([]);
   const [form, setForm] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -195,7 +219,7 @@ export default function LeadsListView() {
               key: "leadType",
               placeholder: "All types",
               value: list.query.leadType,
-              options: options.types.map((t) => ({ value: t.key, label: t.label })),
+              options: options.leadTypes.map((t) => ({ value: t.value, label: `${typeLabel(t.value)} (${t.count})` })),
             },
             {
               key: "locationId",

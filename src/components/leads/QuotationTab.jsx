@@ -11,6 +11,7 @@ import { cx } from "@/lib/utils";
 import { quotationService } from "@/services/admin";
 import { Badge, Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import QuotationBuilder from "./QuotationBuilder";
+import QuotationEmailDrawer from "./QuotationEmailDrawer";
 
 
 const money = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
@@ -26,6 +27,7 @@ export default function QuotationTab({ lead, onChanged, onCreateInvoice }) {
   const [previous, setPrevious] = useState(null);
   const [loadingPrevious, setLoadingPrevious] = useState(false);
   const [run, busy] = useAction();
+  const [emailing, setEmailing] = useState(null);
 
   const canCreate = can(P.QUOTATION_CREATE);
   const closed = ["finalized", "cancelled"].includes(lead.status);
@@ -190,7 +192,7 @@ export default function QuotationTab({ lead, onChanged, onCreateInvoice }) {
                     size="sm"
                     variant={q.status === "draft" ? "primary" : "secondary"}
                     icon={Send}
-                    onClick={() => share(q.id)}
+                    onClick={() => setEmailing(q)}
                     loading={busy}
                     disabled={!lead.email}
                     title={lead.email ? undefined : "This customer has no email address"}
@@ -210,6 +212,13 @@ export default function QuotationTab({ lead, onChanged, onCreateInvoice }) {
         previous={current}
         onClose={() => setBuilding(false)}
         onSaved={() => { load(); onChanged?.(); }}
+      />
+      <QuotationEmailDrawer
+        open={Boolean(emailing)}
+        quotation={emailing}
+        lead={lead}
+        onClose={() => setEmailing(null)}
+        onSent={() => { load(); onChanged?.(); }}
       />
     </div>
   );

@@ -103,7 +103,7 @@ function Dashboard({ data, canAssign, canSeeInvoices }) {
           {data.byLocation.length > 1 && (
             <BreakdownBars title="Leads by location" rows={data.byLocation} hrefFor={(r) => `/leads?locationId=${r.key}`} />
           )}
-          <BreakdownBars title="Leads by type" rows={data.byType} hrefFor={(r) => `/leads?leadType=${r.key}`} />
+          <BreakdownBars title="Leads by type" rows={data.byType} hrefFor={(r) => `/leads?leadType=${encodeURIComponent(r.key)}`} />
         </div>
       </div>
     </div>

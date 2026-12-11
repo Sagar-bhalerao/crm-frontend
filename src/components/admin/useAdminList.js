@@ -41,7 +41,12 @@ export function useAdminList(fetcher, initial = {}) {
   const setPage = (page) => setQuery((q) => ({ ...q, page }));
   const clear = () => {
     setSearch("");
-    setQuery((q) => ({ ...q, page: 1, search: "", status: "", ...Object.fromEntries(Object.keys(initial).filter((k) => k !== "sort").map((k) => [k, ""])) }));
+    setQuery((q) => ({
+      ...q, page: 1, search: "", status: "",
+      ...Object.fromEntries(
+        Object.keys(initial).filter((k) => !["sort", "page", "pageSize"].includes(k)).map((k) => [k, ""])
+      ),
+    }));
   };
 
   const hasFilters = Boolean(query.search) || query.status !== "" || Boolean(query.brandId);
