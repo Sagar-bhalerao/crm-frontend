@@ -17,3 +17,4 @@ export { default as DropdownMenu } from "./DropdownMenu";
 export { default as StatusBadge } from "./StatusBadge";
 export { default as PageHeader } from "./PageHeader";
 export { Spinner, Skeleton, EmptyState, ErrorState } from "./States";
+export { default as Drawer } from "./Drawer";
