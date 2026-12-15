@@ -59,7 +59,8 @@ const EMPTY_ROW = {
 
 /**
  * Everything worked out from what was typed, per unit and for the row.
- *   Offer price    = base × (1 − discount %) × (1 − additional %)
+ *   Discount       = discount % + additional %, so 15% and 25% make 40%
+ *   Offer price    = base × (1 − discount)
  *   Billed qty     = the larger of quantity and minimum guarantee
  *   Sub total      = offer price × billed qty (before GST)
  *   GST amount     = sub total × GST %
@@ -67,7 +68,8 @@ const EMPTY_ROW = {
  */
 export function priceRow(row) {
   const base = num(row.basePrice);
-  const offer = base * (1 - pct(row.discountPercent) / 100) * (1 - pct(row.additionalDiscountPercent) / 100);
+  const discount = Math.min(100, pct(row.discountPercent) + pct(row.additionalDiscountPercent));
+  const offer = base * (1 - discount / 100);
   const billedQty = Math.max(num(row.qty), num(row.minimumGuarantee));
   const subTotal = round2(offer * billedQty);
   return {
@@ -172,6 +174,7 @@ export default function QuotationBuilder({ open, lead, previous, onClose, onSave
   };
 
   const priced = items.map(priceRow);
+ 
   const sum = (key) => round2(priced.reduce((s, p) => s + p[key], 0));
   const itemsTotal = sum("subTotal");
   const itemDiscounts = sum("totalDiscount");
@@ -196,6 +199,9 @@ export default function QuotationBuilder({ open, lead, previous, onClose, onSave
       if (catalogMode && !(num(row.minimumGuarantee) > 0)) found.push(`${n}: enter the minimum guarantee`);
       if ([row.discountPercent, row.additionalDiscountPercent, row.gstPercent].some((v) => num(v) > 100)) {
         found.push(`${n}: a percentage can't be more than 100`);
+      }
+            if (num(row.discountPercent) + num(row.additionalDiscountPercent) > 100) {
+        found.push(`${n}: the two discounts together can't be more than 100%`);
       }
     });
     if (items.length === 0) found.push("Add at least one item.");
