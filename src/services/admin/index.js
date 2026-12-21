@@ -16,3 +16,4 @@ export * as quotationService from "./quotationService";
 export * as invoiceService from "./invoiceService";
 export * as notificationService from "./notificationService";
 export * as businessUnitService from "./businessUnitService";
+export * as billingProfileService from "./billingProfileService";
