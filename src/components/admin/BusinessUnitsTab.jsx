@@ -204,16 +204,16 @@ function BusinessUnitDialog({ state, locationId, onClose, onSaved }) {
     setForm(
       unit
         ? {
-            name: unit.name,
-            displayName: unit.displayName === unit.name ? "" : unit.displayName,
-            sortOrder: String(unit.sortOrder ?? 0),
-            status: String(unit.status),
-            instructions: unit.instructions.map((s) => ({ heading: s.heading, body: s.body })),
-            advancePercent: unit.advancePercent ?? "",
-            paymentTerms: unit.paymentTerms,
-            cancellationPolicy: unit.cancellationPolicy,
-            terms: unit.terms,
-          }
+          name: unit.name,
+          displayName: unit.displayName === unit.name ? "" : unit.displayName,
+          sortOrder: String(unit.sortOrder ?? 0),
+          status: String(unit.status),
+          instructions: unit.instructions.map((s) => ({ heading: s.heading, body: s.body })),
+          advancePercent: unit.advancePercent ?? "",
+          paymentTerms: unit.paymentTerms,
+          cancellationPolicy: unit.cancellationPolicy,
+          terms: unit.terms,
+        }
         : EMPTY
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,6 +252,8 @@ function BusinessUnitDialog({ state, locationId, onClose, onSaved }) {
       paymentTerms: form.paymentTerms.trim() || null,
       cancellationPolicy: form.cancellationPolicy.trim() || null,
       terms: form.terms.trim() || null,
+      defaultSacCode: form.defaultSacCode.trim() || null
+
     };
     if (!unit) payload.locationId = Number(locationId);
 

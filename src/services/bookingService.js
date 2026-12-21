@@ -53,11 +53,10 @@ export async function getToken({ fresh = false } = {}) {
 }
 
 /** Turns "Food &amp; Beverage" back into "Food & Beverage". */
+/** "<p>TP Lunch &amp; Hi-Tea</p>" → "TP Lunch & Hi-Tea": the catalogue's titles carry HTML. */
 function decode(text) {
   if (!text) return "";
-  const el = document.createElement("textarea");
-  el.innerHTML = text;
-  return el.value;
+  return new DOMParser().parseFromString(String(text), "text/html").body.textContent.trim();
 }
 
 const toNumber = (v) => (v === undefined || v === null || v === "" ? undefined : Number(v));
