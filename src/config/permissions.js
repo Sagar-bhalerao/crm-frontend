@@ -18,6 +18,8 @@ export const P = {
   LEAD_ASSIGN: "lead.assign",
   LEAD_DELETE: "lead.delete",
   LEAD_FINALIZE: "lead.finalize",
+  DASHBOARD_VIEW: "dashboard.view",
+  FOLLOWUP_VIEW: "followup.view",
   FOLLOWUP_CREATE: "followup.create",
   QUOTATION_VIEW: "quotation.view",
   QUOTATION_CREATE: "quotation.create",
@@ -44,8 +46,17 @@ export const P = {
   ROLE_DELETE: "role.delete",
   SETTINGS_VIEW: "settings.view",
   SETTINGS_MANAGE: "settings.manage",
+  RATECARD_VIEW: "ratecard.view",
+  RATECARD_MANAGE: "ratecard.manage",
+  BUSINESSUNIT_VIEW: "businessunit.view",
+  BUSINESSUNIT_MANAGE: "businessunit.manage",
+  BILLING_VIEW: "billing.view",
+  BILLING_MANAGE: "billing.manage",
   DEMO_SIMULATE: "demo.simulate",
 };
+
+/** Any one of these opens the Configuration page; each tab then checks its own. */
+export const CONFIGURATION_VIEW = [P.SETTINGS_VIEW, P.RATECARD_VIEW, P.BUSINESSUNIT_VIEW, P.BILLING_VIEW];
 
 /** Grouped list used by the Roles & permissions screen. */
 export const PERMISSION_GROUPS = [
@@ -60,6 +71,8 @@ export const PERMISSION_GROUPS = [
       { key: P.LEAD_ASSIGN, label: "Assign and reassign leads" },
       { key: P.LEAD_FINALIZE, label: "Finalize bookings" },
       { key: P.LEAD_DELETE, label: "Delete leads" },
+      { key: P.DASHBOARD_VIEW, label: "View dashboard" },
+      { key: P.FOLLOWUP_VIEW, label: "View follow-ups" },
       { key: P.FOLLOWUP_CREATE, label: "Log follow-ups" },
     ],
   },
@@ -92,6 +105,12 @@ export const PERMISSION_GROUPS = [
       { key: P.LOCATION_DELETE, label: "Delete locations" },
       { key: P.SETTINGS_VIEW, label: "View WhatsApp and mail configuration" },
       { key: P.SETTINGS_MANAGE, label: "Manage WhatsApp and mail configuration" },
+      { key: P.RATECARD_VIEW, label: "View rate cards and packages" },
+      { key: P.RATECARD_MANAGE, label: "Manage rate cards and packages" },
+      { key: P.BUSINESSUNIT_VIEW, label: "View business units" },
+      { key: P.BUSINESSUNIT_MANAGE, label: "Manage business units" },
+      { key: P.BILLING_VIEW, label: "View billing details" },
+      { key: P.BILLING_MANAGE, label: "Manage billing details" },
     ],
   },
   {

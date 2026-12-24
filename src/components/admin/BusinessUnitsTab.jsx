@@ -34,7 +34,7 @@ const POINTS_HINT = "One point per line. Each line becomes a bullet.";
 export default function BusinessUnitsTab() {
   const { can } = useAuth();
   const toast = useToast();
-  const canManage = can(P.SETTINGS_MANAGE);
+  const canManage = can(P.BUSINESSUNIT_MANAGE);
 
   const [locations, setLocations] = useState([]);
   const [locationId, setLocationId] = useState("");

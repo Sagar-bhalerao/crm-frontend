@@ -73,7 +73,7 @@ export default function InvoiceEditor({ open, lead, invoice, quotation, replaces
     });
     setItems(invoice?.items?.map((i) => rowFromItem(i, invoice.taxRate)) || []);
 
-    // The lines need the location's business units (or its rate card) to search products
+    // The lines need the location's business units and rate card to search products and packages
     if (editing) {
       setUnits(null);
       setRateCard(null);
@@ -88,8 +88,11 @@ export default function InvoiceEditor({ open, lead, invoice, quotation, replaces
               ? r
               : { ...r, sacCode: list.find((u) => u.name === r.businessUnit)?.defaultSacCode || "" }))
           );
-          if (!list.length) quotationService.rateCardForLead(lead.id).then(setRateCard).catch(() => setRateCard([]));
         });
+      quotationService
+        .rateCardForLead(lead.id)
+        .catch(() => ({ items: [], packagesEnabled: false }))
+        .then(setRateCard);
     }
   }, [open, invoice, quotation, replaces, lead, editing]);
 
@@ -106,7 +109,7 @@ export default function InvoiceEditor({ open, lead, invoice, quotation, replaces
   const total = editing ? totals.total : Number(quotation?.total || 0);
   const advance = Number(form.advanceDue) || 0;
   const catalogMode = Boolean(units?.length);
-  const loadingLines = editing && (units === null || (!catalogMode && rateCard === null));
+  const loadingLines = editing && (units === null || rateCard === null);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -220,7 +223,15 @@ export default function InvoiceEditor({ open, lead, invoice, quotation, replaces
             {loadingLines ? (
               <Spinner />
             ) : (
-              <PricedItemsTable rows={items} onChange={setItems} units={units} rateCard={rateCard || []} visitDate={visitDate} withSac />
+              <PricedItemsTable
+                rows={items}
+                onChange={setItems}
+                units={units}
+                rateCard={rateCard.items}
+                packagesEnabled={rateCard.packagesEnabled}
+                visitDate={visitDate}
+                withSac
+              />
             )}
             {itemErrors.length > 0 && (
               <ul className="mt-3 grid gap-0.5 rounded-md bg-danger-soft px-3 py-2 text-[13px] text-danger" role="alert">

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Search, Trash2 } from "lucide-react";
 import * as bookingService from "@/services/bookingService";
 import { useDebounce } from "@/hooks/useDebounce";
 import { Button, Input, Select } from "@/components/ui";
+import { matchesPackage } from "@/lib/rateCard";
 import { cx } from "@/lib/utils";
 
 /**
@@ -37,6 +38,9 @@ export const EMPTY_ROW = {
   qty: "1",
   gstPercent: DEFAULT_GST,
   minimumGuarantee: "",
+  description: "", // about the item, printed under its name
+  vatPercent: "",
+  packageName: "", // set on rows that came from a rate card package
 };
 
 /**
@@ -61,6 +65,7 @@ export function priceRow(row) {
     totalDiscount: round2((base - offer) * billedQty),
     subTotal,
     gstAmount: round2((subTotal * pct(row.gstPercent)) / 100),
+    vatAmount: round2((subTotal * pct(row.vatPercent)) / 100),
   };
 }
 
@@ -70,6 +75,7 @@ export function totalsOf(rows) {
   const sum = (key) => round2(priced.reduce((s, p) => s + p[key], 0));
   const itemsTotal = sum("subTotal");
   const gstTotal = sum("gstAmount");
+  const vatTotal = sum("vatAmount");
   const cgst = round2(gstTotal / 2);
   const rates = [...new Set(rows.map((r) => pct(r.gstPercent)))];
   return {
@@ -77,9 +83,10 @@ export function totalsOf(rows) {
     itemsTotal,
     itemDiscounts: sum("totalDiscount"),
     gstTotal,
+    vatTotal,
     cgst,
     sgst: round2(gstTotal - cgst),
-    total: round2(itemsTotal + gstTotal),
+    total: round2(itemsTotal + gstTotal + vatTotal),
     // With one rate on every row the totals can name it; mixed rates show amounts only
     halfRate: rates.length === 1 ? ` (${rates[0] / 2}%)` : "",
   };
@@ -108,16 +115,50 @@ export function rowFromItem(i, fallbackGst = DEFAULT_GST) {
     // Older documents only have one rate for the whole quotation
     gstPercent: String(Number(i.gstPercent ?? fallbackGst ?? DEFAULT_GST)),
     minimumGuarantee: i.minimumGuarantee ? String(i.minimumGuarantee) : "",
+    // On a saved line "description" is the "Unit – product" text used above
+    description: i.itemDescription || "",
+    vatPercent: i.vatPercent ? String(i.vatPercent) : "",
+    packageName: i.packageName || "",
   };
 }
 
+/** A saved package item back into an editable row. */
+export const rowFromPackageItem = (i) => ({
+  ...rowFromItem(i),
+  description: i.description || "",
+});
+
+/**
+ * A per-guest package is priced for one guest, so a minimum guarantee of 20
+ * must not multiply it. It still goes along to the quotation.
+ */
+export const forOneGuest = (rows) => rows.map((row) => ({ ...row, minimumGuarantee: "" }));
+
+/** A package as rows: one per item, so each keeps its own discount and its own GST or VAT. */
+function rowsFromPackage(pkg) {
+  const packs = num(pkg.suggestedQty) || 1;
+  return pkg.items.map((item) => {
+    const minimum = Math.max(num(item.minimumGuarantee), num(pkg.minQty) * item.quantity);
+    return {
+      ...rowFromPackageItem(item),
+      packageName: pkg.name,
+      qty: String(round2(item.quantity * packs)),
+      minimumGuarantee: minimum ? String(minimum) : "",
+    };
+  });
+}
+
 /** What the API needs for a row: only what was typed; the server works out the rest. */
-export function rowToPayload(row, { withSac = false } = {}) {
+export function rowToPayload(row, { withSac = false, isPackage = false } = {}) {
   return {
     businessUnit: row.businessUnit || null,
     productName: row.productName.trim(),
     sku: row.sku || null,
     ...(withSac ? { sacCode: row.sacCode.trim() || null } : {}),
+    ...(isPackage
+      ? { description: row.description.trim() || null }
+      : { itemDescription: row.description.trim() || null, packageName: row.packageName || null }),
+    vatPercent: pct(row.vatPercent),
     basePrice: num(row.basePrice),
     discountPercent: num(row.discountPercent),
     additionalDiscountPercent: num(row.additionalDiscountPercent),
@@ -128,18 +169,20 @@ export function rowToPayload(row, { withSac = false } = {}) {
 }
 
 /** Every problem at once, as "Row 2: …", so the salesperson can fix them in one go. */
-export function validateRows(rows, { catalogMode, withSac = false }) {
+export function validateRows(rows, { catalogMode, withSac = false, isPackage = false }) {
   const found = [];
   rows.forEach((row, i) => {
     const n = `Row ${i + 1}`;
-    if (catalogMode && !row.businessUnit) found.push(`${n}: choose a business unit`);
+    if (catalogMode && !row.businessUnit && !row.packageName) found.push(`${n}: choose a business unit`);
     if (!row.productName.trim()) found.push(`${n}: enter a product`);
     if (withSac && row.sacCode.trim() && !/^\d{4,8}$/.test(row.sacCode.trim())) found.push(`${n}: a SAC code is 4 to 8 digits`);
     if (!(num(row.basePrice) > 0)) found.push(`${n}: enter the base price`);
     if (!(num(row.qty) > 0)) found.push(`${n}: enter a quantity`);
     if (String(row.gstPercent).trim() === "") found.push(`${n}: enter GST % (0 if none applies)`);
-    if (catalogMode && !(num(row.minimumGuarantee) > 0)) found.push(`${n}: enter the minimum guarantee`);
-    if ([row.discountPercent, row.additionalDiscountPercent, row.gstPercent].some((v) => num(v) > 100)) {
+    if (num(row.gstPercent) > 0 && num(row.vatPercent) > 0) found.push(`${n}: use GST or VAT, not both`);
+    // Tickets always need one; packages only where the rate card sets it
+    if (catalogMode && !isPackage && !row.packageName && !(num(row.minimumGuarantee) > 0)) found.push(`${n}: enter the minimum guarantee`);
+    if ([row.discountPercent, row.additionalDiscountPercent, row.gstPercent, row.vatPercent].some((v) => num(v) > 100)) {
       found.push(`${n}: a percentage can't be more than 100`);
     }
     if (num(row.discountPercent) + num(row.additionalDiscountPercent) > 100) {
@@ -153,10 +196,16 @@ export function validateRows(rows, { catalogMode, withSac = false }) {
 /**
  * The editable table. `units` are the lead location's business units
  * ({ name, defaultSacCode }); with none, products come from `rateCard`.
+ * `isPackage` is the rate card's own editor. `packagesEnabled` lets the brand
+ * add whole packages. Both show a description and VAT on every row.
  */
-export default function PricedItemsTable({ rows, onChange, units = [], rateCard = [], visitDate, withSac = false }) {
+export default function PricedItemsTable({ rows, onChange, units = [], rateCard = [], visitDate, withSac = false, isPackage = false, perGuest = false, packagesEnabled = false }) {
   const catalogMode = units.length > 0;
-  const priced = rows.map(priceRow);
+  // A saved line can have VAT even if the brand stops using packages
+  const withVat = isPackage || packagesEnabled || rows.some((r) => num(r.vatPercent) > 0);
+  const packages = rateCard.filter((r) => r.items?.length);
+  const columns = 13 + catalogMode + withSac + withVat;
+  const priced = (perGuest ? forOneGuest(rows) : rows).map((row) => priceRow(row));
 
   const setRow = (index, patch) => onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   const addRow = () => {
@@ -183,32 +232,45 @@ export default function PricedItemsTable({ rows, onChange, units = [], rateCard 
       mrp: product.mrp ?? "",
       basePrice: String(product.sellingPrice ?? ""),
       ...(hasGst ? { gstPercent: String(num(product.cgst) + num(product.sgst)) } : {}),
+      ...(product.rateItem ? { description: product.rateItem.description || "" } : {}),
+      // Rows saved before packages had items don't know their tax, so it stays as typed
+      ...(product.rateItem?.gstPercent != null
+        ? {
+            gstPercent: String(product.rateItem.gstPercent),
+            vatPercent: product.rateItem.vatPercent ? String(product.rateItem.vatPercent) : "",
+          }
+        : {}),
       ...(product.suggestedQty ? { qty: String(product.suggestedQty) } : {}),
     });
   };
 
-  /** Where the Product name box looks things up. */
-  const searchProducts = async (q, row) => {
-    if (catalogMode) {
-      return bookingService.getProducts({ destination: row.businessUnit, visitDate, searchTerm: q });
-    }
-    const needle = q.toLowerCase();
-    return (rateCard || [])
-      .filter((r) => !r.blocked && r.name.toLowerCase().includes(needle))
-      .slice(0, 20)
-      .map((r) => ({
-        sku: r.code,
-        title: r.name,
-        ticketType: r.unit === "per_guest" ? "Per guest" : r.category,
-        sellingPrice: r.rate,
-        suggestedQty: r.suggestedQty,
-      }));
+  /** Where the Product name box looks things up. A package's item needs no unit, so it falls back to the rate card. */
+  const searchProducts = async (q, row) =>
+    catalogMode && row.businessUnit
+      ? bookingService.getProducts({ destination: row.businessUnit, visitDate, searchTerm: q })
+      : searchRateCard(rateCard, q, { withQty: !isPackage });
+
+  const addPackage = (pkg) => {
+    const typed = rows.filter((r) => r.productName.trim() || r.basePrice !== "");
+    onChange([...typed, ...rowsFromPackage(pkg).map((r) => ({ ...r, sacCode: withSac ? sacFor(r.businessUnit) : "" }))]);
+  };
+  const addToPackage = (packageName) => {
+    const last = rows.findLastIndex((r) => r.packageName === packageName);
+    onChange(rows.toSpliced(last + 1, 0, { ...EMPTY_ROW, packageName, qty: rows[last].qty }));
+  };
+  const removePackage = (packageName) => {
+    const rest = rows.filter((r) => r.packageName !== packageName);
+    onChange(rest.length ? rest : [EMPTY_ROW]);
   };
 
   return (
     <div>
+      {packagesEnabled && (
+        <PackageSelect packages={packages} added={rows.map((r) => r.packageName)} onSelect={addPackage} />
+      )}
+
       <div className="overflow-x-auto rounded-md border border-line">
-        <table className={cx("w-full border-collapse text-sm", withSac ? "min-w-[1620px]" : "min-w-[1500px]")}>
+        <table className={cx("w-full border-collapse text-sm", withSac && withVat ? "min-w-[1740px]" : withSac || withVat ? "min-w-[1620px]" : "min-w-[1500px]")}>
           <thead className="bg-subtle text-left text-xs text-muted">
             <tr>
               <th className="w-8 px-2 py-2 font-medium">#</th>
@@ -222,8 +284,9 @@ export default function PricedItemsTable({ rows, onChange, units = [], rateCard 
               <th className="w-[105px] px-2 py-2 text-right font-medium">Offer price</th>
               <th className="w-[85px] px-2 py-2 text-right font-medium">Quantity *</th>
               <th className="w-[100px] px-2 py-2 text-right font-medium">GST % *</th>
+              {withVat && <th className="w-[100px] px-2 py-2 text-right font-medium">VAT %</th>}
               <th className="w-[110px] px-2 py-2 text-right font-medium">Total discount</th>
-              <th className="w-[100px] px-2 py-2 text-right font-medium">Min. guarantee{catalogMode && " *"}</th>
+              <th className="w-[100px] px-2 py-2 text-right font-medium">Min. guarantee{catalogMode && !isPackage && " *"}</th>
               <th className="w-[120px] px-2 py-2 text-right font-medium">Sub total</th>
               <th className="w-10 px-2 py-2" />
             </tr>
@@ -231,78 +294,120 @@ export default function PricedItemsTable({ rows, onChange, units = [], rateCard 
           <tbody>
             {rows.map((row, index) => {
               const p = priced[index];
+              const startsGroup = index === 0 ? row.packageName : row.packageName !== rows[index - 1].packageName;
               return (
-                <tr key={index} className="border-t border-line align-top">
-                  <td className="px-2 py-2.5 text-xs text-muted">{index + 1}</td>
-
-                  {catalogMode && (
-                    <td className="px-2 py-1.5">
-                      <Select
-                        aria-label={`Business unit, row ${index + 1}`}
-                        value={row.businessUnit}
-                        onChange={(e) => chooseUnit(index, e.target.value)}
-                        placeholder="Choose"
-                        options={units.map((u) => ({ value: u.name, label: u.name }))}
-                      />
-                    </td>
+                <Fragment key={index}>
+                  {startsGroup && (
+                    <tr className="border-t border-line bg-subtle">
+                      <td colSpan={columns} className="px-2 py-1.5">
+                        {row.packageName ? (
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-ink">{row.packageName}</span>
+                            <Button size="sm" variant="ghost" icon={Plus} onClick={() => addToPackage(row.packageName)}>
+                              Add item to package
+                            </Button>
+                            <Button size="sm" variant="ghost" icon={Trash2} onClick={() => removePackage(row.packageName)}>
+                              Remove package
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="font-semibold text-ink">Other items</span>
+                        )}
+                      </td>
+                    </tr>
                   )}
+                  <tr className="border-t border-line align-top">
+                    <td className="px-2 py-2.5 text-xs text-muted">{index + 1}</td>
 
-                  <td className="px-2 py-1.5">
-                    <ProductSearch
-                      label={`Product name, row ${index + 1}`}
-                      value={row.productName}
-                      // Locked only while empty: an older line with no unit can still be edited
-                      disabled={catalogMode && !row.businessUnit && !row.productName}
-                      placeholder={catalogMode && !row.businessUnit ? "Choose a business unit first" : "Search or type"}
-                      onChange={(text) => setRow(index, { productName: text, sku: "" })}
-                      onPick={(product) => pickProduct(index, product)}
-                      search={(q) => searchProducts(q, row)}
+                    {catalogMode && (
+                      <td className="px-2 py-1.5">
+                        <Select
+                          aria-label={`Business unit, row ${index + 1}`}
+                          value={row.businessUnit}
+                          onChange={(e) => chooseUnit(index, e.target.value)}
+                          placeholder="Choose"
+                          options={units.map((u) => ({ value: u.name, label: u.name }))}
+                        />
+                      </td>
+                    )}
+
+                    <td className="px-2 py-1.5">
+                      <ProductSearch
+                        label={`Product name, row ${index + 1}`}
+                        value={row.productName}
+                        // Locked only while empty: an older line with no unit can still be edited
+                        disabled={catalogMode && !row.businessUnit && !row.productName && !row.packageName}
+                        placeholder={catalogMode && !row.businessUnit && !row.packageName ? "Choose a business unit first" : "Search or type"}
+                        onChange={(text) => setRow(index, { productName: text, sku: "" })}
+                        onPick={(product) => pickProduct(index, product)}
+                        search={(q) => searchProducts(q, row)}
+                      />
+                      {withVat && (
+                        <Input
+                          aria-label={`Description, row ${index + 1}`}
+                          value={row.description}
+                          maxLength={500}
+                          onChange={(e) => setRow(index, { description: e.target.value })}
+                          placeholder="Short description (optional)"
+                          className="mt-1.5 text-[13px]"
+                        />
+                      )}
+                      {row.mrp !== "" && num(row.mrp) > num(row.basePrice) && <p className="meta mt-1">MRP {money(row.mrp)}</p>}
+                    </td>
+
+                    {withSac && (
+                      <td className="px-2 py-1.5">
+                        <Input
+                          aria-label={`SAC code, row ${index + 1}`}
+                          inputMode="numeric"
+                          maxLength={8}
+                          value={row.sacCode}
+                          onChange={(e) => setRow(index, { sacCode: e.target.value.replace(/\D/g, "") })}
+                          placeholder="SAC"
+                        />
+                      </td>
+                    )}
+
+                    <NumberCell label="Base price" value={row.basePrice} onChange={(v) => setRow(index, { basePrice: v })} />
+                    <NumberCell label="Discount %" value={row.discountPercent} max={100} onChange={(v) => setRow(index, { discountPercent: v })} />
+                    <NumberCell label="Additional discount %" value={row.additionalDiscountPercent} max={100} onChange={(v) => setRow(index, { additionalDiscountPercent: v })} />
+                    <ReadOnlyCell value={money(p.discountAmount)} muted={!p.discountAmount} />
+                    <ReadOnlyCell value={money(p.offerPrice)} />
+                    <NumberCell label="Quantity" value={row.qty} step={1} onChange={(v) => setRow(index, { qty: v })} />
+                    <NumberCell
+                      label="GST %"
+                      value={row.gstPercent}
+                      max={100}
+                      onChange={(v) => setRow(index, { gstPercent: v })}
+                      hint={p.gstAmount > 0 ? money(p.gstAmount) : undefined}
                     />
-                    {row.mrp !== "" && num(row.mrp) > num(row.basePrice) && <p className="meta mt-1">MRP {money(row.mrp)}</p>}
-                  </td>
-
-                  {withSac && (
-                    <td className="px-2 py-1.5">
-                      <Input
-                        aria-label={`SAC code, row ${index + 1}`}
-                        inputMode="numeric"
-                        maxLength={8}
-                        value={row.sacCode}
-                        onChange={(e) => setRow(index, { sacCode: e.target.value.replace(/\D/g, "") })}
-                        placeholder="SAC"
+                    {withVat && (
+                      <NumberCell
+                        label="VAT %"
+                        value={row.vatPercent}
+                        max={100}
+                        // Liquor is outside GST, so entering VAT clears the default 18%
+                        onChange={(v) => setRow(index, { vatPercent: v, ...(num(v) > 0 ? { gstPercent: "0" } : {}) })}
+                        hint={p.vatAmount > 0 ? money(p.vatAmount) : undefined}
                       />
+                    )}
+                    <ReadOnlyCell value={money(p.totalDiscount)} muted={!p.totalDiscount} />
+                    <NumberCell
+                      label="Minimum guarantee"
+                      value={row.minimumGuarantee}
+                      step={1}
+                      onChange={(v) => setRow(index, { minimumGuarantee: v })}
+                      hint={p.billedQty > num(row.qty) ? `Billed for ${p.billedQty}` : undefined}
+                    />
+                    <ReadOnlyCell value={money(p.subTotal)} strong />
+
+                    <td className="px-1 py-1.5">
+                      <Button variant="ghost" iconOnly icon={Trash2} onClick={() => removeRow(index)} disabled={rows.length === 1}>
+                        Remove row {index + 1}
+                      </Button>
                     </td>
-                  )}
-
-                  <NumberCell label="Base price" value={row.basePrice} onChange={(v) => setRow(index, { basePrice: v })} />
-                  <NumberCell label="Discount %" value={row.discountPercent} max={100} onChange={(v) => setRow(index, { discountPercent: v })} />
-                  <NumberCell label="Additional discount %" value={row.additionalDiscountPercent} max={100} onChange={(v) => setRow(index, { additionalDiscountPercent: v })} />
-                  <ReadOnlyCell value={money(p.discountAmount)} muted={!p.discountAmount} />
-                  <ReadOnlyCell value={money(p.offerPrice)} />
-                  <NumberCell label="Quantity" value={row.qty} step={1} onChange={(v) => setRow(index, { qty: v })} />
-                  <NumberCell
-                    label="GST %"
-                    value={row.gstPercent}
-                    max={100}
-                    onChange={(v) => setRow(index, { gstPercent: v })}
-                    hint={p.gstAmount > 0 ? money(p.gstAmount) : undefined}
-                  />
-                  <ReadOnlyCell value={money(p.totalDiscount)} muted={!p.totalDiscount} />
-                  <NumberCell
-                    label="Minimum guarantee"
-                    value={row.minimumGuarantee}
-                    step={1}
-                    onChange={(v) => setRow(index, { minimumGuarantee: v })}
-                    hint={p.billedQty > num(row.qty) ? `Billed for ${p.billedQty}` : undefined}
-                  />
-                  <ReadOnlyCell value={money(p.subTotal)} strong />
-
-                  <td className="px-1 py-1.5">
-                    <Button variant="ghost" iconOnly icon={Trash2} onClick={() => removeRow(index)} disabled={rows.length === 1}>
-                      Remove row {index + 1}
-                    </Button>
-                  </td>
-                </tr>
+                  </tr>
+                </Fragment>
               );
             })}
           </tbody>
@@ -316,14 +421,88 @@ export default function PricedItemsTable({ rows, onChange, units = [], rateCard 
   );
 }
 
+/**
+ * Single products from the rate card: every item inside its packages, plus
+ * rows saved before packages had items. `withQty` starts per-guest products
+ * at the lead's guest count, for quotations and PIs.
+ */
+function searchRateCard(cards, q, { withQty }) {
+  const seen = new Set();
+  return cards
+    .filter((c) => !c.blocked)
+    .flatMap((c) =>
+      c.items?.length
+        ? c.items.map((i) => ({ ...i, card: c, qty: i.quantity }))
+        : [{ productName: c.name, sku: c.code, description: c.description, basePrice: c.rate, card: c, qty: 1 }]
+    )
+    .filter((i) => {
+      const key = `${i.productName}|${i.basePrice}`.toLowerCase();
+      if (seen.has(key) || !matchesPackage({ name: i.card.name, items: [i] }, q)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 20)
+    .map((i) => ({
+      sku: i.sku,
+      title: i.productName,
+      ticketType: i.description,
+      sellingPrice: i.basePrice,
+      suggestedQty: withQty ? round2(i.qty * (num(i.card.suggestedQty) || 1)) : undefined,
+      rateItem: i,
+    }));
+}
+
+/** What the dropdown says about a package that can't be added, or needs its price checked. */
+function packageNote(pkg, isAdded) {
+  if (isAdded) return " (added)";
+  if (pkg.blocked) return " (not available on the event date)";
+  if (pkg.unmatched) return " (no price for the event date, check the rate)";
+  return "";
+}
+
+/**
+ * Choosing a package fills its items in as rows. The dropdown then goes back
+ * to empty, ready for another one; the table shows which packages are on.
+ */
+function PackageSelect({ packages, added, onSelect }) {
+  const id = useId();
+  const hasPackage = added.some(Boolean);
+
+  return (
+    <div className="mb-3 sm:max-w-md">
+      <label htmlFor={id} className="label">Package</label>
+      <Select
+        id={id}
+        value=""
+        disabled={packages.length === 0}
+        onChange={(e) => onSelect(packages.find((p) => String(p.id) === e.target.value))}
+        placeholder={hasPackage ? "Add another package" : "Select a package"}
+        options={packages.map((p) => {
+          const isAdded = added.includes(p.name);
+          const price = `${money(p.rate)}${p.unit === "per_guest" ? " per guest" : ""}`;
+          return {
+            value: String(p.id),
+            label: `${p.name}, ${price}${packageNote(p, isAdded)}`,
+            disabled: isAdded || p.blocked,
+          };
+        })}
+      />
+      {packages.length === 0 && (
+        <p className="field-hint">This location has no packages yet. Add them in Configuration, Rate card.</p>
+      )}
+    </div>
+  );
+}
+
 /** The totals panel both screens show beside their terms. */
 export function TotalsPanel({ totals, children }) {
   return (
     <dl className="grid content-start gap-1.5 rounded-md bg-subtle p-4 text-sm">
-      <TotalRow label="Sub total (before GST)" value={money(totals.itemsTotal)} />
+      <TotalRow label={totals.vatTotal > 0 ? "Sub total (before tax)" : "Sub total (before GST)"} value={money(totals.itemsTotal)} />
       {totals.itemDiscounts > 0 && <TotalRow label="Discounts given" value={money(totals.itemDiscounts)} muted />}
       <TotalRow label={`CGST${totals.halfRate}`} value={money(totals.cgst)} />
       <TotalRow label={`SGST${totals.halfRate}`} value={money(totals.sgst)} />
+      {totals.vatTotal > 0 && <TotalRow label="VAT" value={money(totals.vatTotal)} />}
       <div className="mt-1 flex justify-between border-t border-line pt-2 text-[15px] font-semibold text-ink">
         <dt>Total</dt>
         <dd>{money(totals.total)}</dd>

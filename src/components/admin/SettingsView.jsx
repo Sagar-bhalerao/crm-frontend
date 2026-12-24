@@ -12,11 +12,11 @@ import BusinessUnitsTab from "./BusinessUnitsTab";
 import BillingDetailsTab from "./BillingDetailsTab";
 
 const TABS = [
-  { key: "whatsapp", label: <><MessageCircle size={15} />WhatsApp</> },
-  { key: "email", label: <><Mail size={15} />Email</> },
-  { key: "rates", label: <><IndianRupee size={15} />Rate card</> },
-  { key: "units", label: <><Layers size={15} />Business units</> },
-  { key: "billing", label: <><Landmark size={15} />Billing details</> },
+  { key: "whatsapp", view: P.SETTINGS_VIEW, manage: P.SETTINGS_MANAGE, label: <><MessageCircle size={15} />WhatsApp</> },
+  { key: "email", view: P.SETTINGS_VIEW, manage: P.SETTINGS_MANAGE, label: <><Mail size={15} />Email</> },
+  { key: "rates", view: P.RATECARD_VIEW, manage: P.RATECARD_MANAGE, label: <><IndianRupee size={15} />Rate card</> },
+  { key: "units", view: P.BUSINESSUNIT_VIEW, manage: P.BUSINESSUNIT_MANAGE, label: <><Layers size={15} />Business units</> },
+  { key: "billing", view: P.BILLING_VIEW, manage: P.BILLING_MANAGE, label: <><Landmark size={15} />Billing details</> },
 ];
 
 /**
@@ -25,12 +25,14 @@ const TABS = [
  */
 export default function SettingsView() {
   const { can } = useAuth();
-  const canManage = can(P.SETTINGS_MANAGE);
-  const [tab, setTab] = useState("whatsapp");
+  const tabs = TABS.filter((t) => can(t.view));
+  const [tab, setTab] = useState(tabs[0]?.key);
+  const current = tabs.find((t) => t.key === tab);
 
   useEffect(() => {
     const fromUrl = new URLSearchParams(window.location.search).get("tab");
-    if (TABS.some((t) => t.key === fromUrl)) setTab(fromUrl);
+    if (tabs.some((t) => t.key === fromUrl)) setTab(fromUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const changeTab = (key) => {
@@ -44,12 +46,12 @@ export default function SettingsView() {
     <div className="page">
       <PageHeader
         title="Configuration"
-        description="How each brand and location sends WhatsApp messages and email."
+        description="Messaging, prices, business units and billing details for each location."
       />
 
-      {!canManage && <ReadOnlyNotice what="the configuration" />}
+      {current && !can(current.manage) && <ReadOnlyNotice what="the configuration" />}
 
-      <Tabs tabs={TABS} value={tab} onChange={changeTab} className="mb-4" />
+      <Tabs tabs={tabs} value={tab} onChange={changeTab} className="mb-4" />
 
       {tab === "whatsapp" && <MessagingSettings channel="whatsapp" />}
       {tab === "email" && <MessagingSettings channel="email" />}

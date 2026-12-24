@@ -96,7 +96,8 @@ export function AuthProvider({ children }) {
     setStatus("anonymous");
   }, []);
 
-  const can = useCallback((permission) => Boolean(user?.permissions?.includes(permission)), [user]);
+  // A list means any one of them is enough
+  const can = useCallback((permission) => [].concat(permission).some((p) => user?.permissions?.includes(p)), [user]);
 
   const value = useMemo(() => ({ user, status, login, logout, can }), [user, status, login, logout, can]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
