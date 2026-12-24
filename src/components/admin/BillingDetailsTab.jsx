@@ -38,7 +38,7 @@ const UPPERCASE = ["gstin", "pan", "cin", "ifsc"];
 export default function BillingDetailsTab() {
   const { can } = useAuth();
   const toast = useToast();
-  const canManage = can(P.SETTINGS_MANAGE);
+  const canManage = can(P.BILLING_MANAGE);
   const fileInput = useRef(null);
 
   const [locations, setLocations] = useState([]);

@@ -32,7 +32,8 @@ function defaultValidUntil() {
 
 export default function QuotationBuilder({ open, lead, previous, onClose, onSaved }) {
   // Locations with business units price from the ticketing catalogue; others
-  // keep pricing from their own rate card. null while they load.
+  // price from their own rate card. Packages come from the rate card for
+  // either, on brands that use them. null while they load.
   const [units, setUnits] = useState(null);
   const [rateCard, setRateCard] = useState(null);
   const catalogMode = Boolean(units?.length);
@@ -46,7 +47,6 @@ export default function QuotationBuilder({ open, lead, previous, onClose, onSave
   const [errors, setErrors] = useState([]);
   const [run, busy] = useAction();
 
-  // Units first, then the rate card only for locations without units
   useEffect(() => {
     if (!open) return;
     setUnits(null);
@@ -54,10 +54,11 @@ export default function QuotationBuilder({ open, lead, previous, onClose, onSave
     businessUnitService
       .forLead(lead.id)
       .catch(() => [])
-      .then((list) => {
-        setUnits(list);
-        if (!list.length) quotationService.rateCardForLead(lead.id).then(setRateCard).catch(() => setRateCard([]));
-      });
+      .then(setUnits);
+    quotationService
+      .rateCardForLead(lead.id)
+      .catch(() => ({ items: [], packagesEnabled: false }))
+      .then(setRateCard);
   }, [open, lead.id]);
 
   // Start from the previous version when revising, otherwise one empty row
@@ -97,7 +98,7 @@ export default function QuotationBuilder({ open, lead, previous, onClose, onSave
     }
   };
 
-  const loading = units === null || (!catalogMode && rateCard === null);
+  const loading = units === null || rateCard === null;
 
   return (
     <Modal
@@ -129,7 +130,14 @@ export default function QuotationBuilder({ open, lead, previous, onClose, onSave
           {loading ? (
             <Spinner />
           ) : (
-            <PricedItemsTable rows={items} onChange={setItems} units={units} rateCard={rateCard || []} visitDate={visitDate} />
+            <PricedItemsTable
+              rows={items}
+              onChange={setItems}
+              units={units}
+              rateCard={rateCard.items}
+              packagesEnabled={rateCard.packagesEnabled}
+              visitDate={visitDate}
+            />
           )}
 
           {errors.length > 0 && (

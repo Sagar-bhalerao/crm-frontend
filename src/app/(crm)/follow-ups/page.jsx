@@ -5,7 +5,7 @@ export const metadata = { title: "Follow-ups" };
 
 export default function Page() {
   return (
-    <RequirePermission permission="lead.view">
+    <RequirePermission permission="followup.view">
       <FollowUpsView />
     </RequirePermission>
   );

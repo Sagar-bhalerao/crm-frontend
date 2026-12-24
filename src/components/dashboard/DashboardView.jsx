@@ -45,13 +45,13 @@ export default function DashboardView() {
       ) : loading && !data ? (
         <DashboardSkeleton />
       ) : (
-        <Dashboard data={data} canAssign={can(P.LEAD_ASSIGN)} canSeeInvoices={can(P.INVOICE_VIEW)} />
+        <Dashboard data={data} canAssign={can(P.LEAD_ASSIGN)} canSeeInvoices={can(P.INVOICE_VIEW)} canSeeFollowups={can(P.FOLLOWUP_VIEW)} />
       )}
     </div>
   );
 }
 
-function Dashboard({ data, canAssign, canSeeInvoices }) {
+function Dashboard({ data, canAssign, canSeeInvoices, canSeeFollowups }) {
   const statusLabel = (key) => data.byStatus.find((s) => s.key === key)?.label || key;
   const a = data.attention;
   const now = Date.now();
@@ -59,7 +59,7 @@ function Dashboard({ data, canAssign, canSeeInvoices }) {
   const attention = [
     { key: "uncontacted", label: "New leads not contacted for over 2 hours", count: a.uncontacted, href: "/leads?status=new", tone: "blue" },
     canAssign && { key: "unassigned", label: "Open leads not assigned to anyone", count: a.unassigned, href: "/leads?assigned=unassigned", tone: "amber" },
-    { key: "overdue", label: "Follow-ups overdue", count: a.overdueFollowups, href: "/follow-ups", tone: "red" },
+    canSeeFollowups && { key: "overdue", label: "Follow-ups overdue", count: a.overdueFollowups, href: "/follow-ups", tone: "red" },
     { key: "stale", label: "Quotations shared 3+ days ago with no decision", count: a.staleQuotes, href: "/leads?status=quotation", tone: "violet" },
     canSeeInvoices && { key: "advance", label: "Proforma invoices awaiting advance", count: a.awaitingAdvance, href: "/invoices?status=sent", tone: "teal" },
     { key: "upcoming", label: "Unconfirmed events in the next 7 days", count: a.upcomingUnconfirmed, href: "/leads?status=proforma_invoice", tone: "amber" },
@@ -80,7 +80,7 @@ function Dashboard({ data, canAssign, canSeeInvoices }) {
         <Panel
           title="Follow-ups due"
           description="Overdue, today and tomorrow"
-          actions={<Button size="sm" variant="ghost" href="/follow-ups">View all</Button>}
+          actions={canSeeFollowups && <Button size="sm" variant="ghost" href="/follow-ups">View all</Button>}
           bodyClassName="p-0"
         >
           {data.followupsDue.length === 0 ? (
